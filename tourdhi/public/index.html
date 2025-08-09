@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tour DHI Dashboard (MVP)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #0b0f17; --card: #121826; --muted: #a0aec0; --text: #e2e8f0; --accent: #60a5fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); }
+    header { padding: 16px 20px; border-bottom: 1px solid #1f2937; display:flex; gap:12px; align-items:center; justify-content:space-between; }
+    h1 { font-size: 18px; margin: 0; letter-spacing: 0.2px; }
+    .container { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+    .filters { background: var(--card); border: 1px solid #1f2937; border-radius: 12px; padding: 12px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+    .filters label { font-size: 12px; color: var(--muted); display:block; margin-bottom: 4px; }
+    .filters input, .filters select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #334155; background: #0b1220; color: var(--text); }
+    .btn { background: var(--accent); color: #0b0f17; border: 0; padding: 10px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; background: var(--card); border-radius: 12px; overflow: hidden; border: 1px solid #1f2937; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #1f2937; font-size: 14px; }
+    th { color: var(--muted); font-weight: 600; background: #0e1525; }
+    tr:hover td { background: #0f1a2b; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .badge-viral { background: #f43f5e; color: white; }
+    .dhi { font-weight: 700; }
+    footer { text-align:center; color: var(--muted); font-size: 12px; padding: 20px 10px; }
+    a { color: #93c5fd; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Tour DHI Dashboard</h1>
+    <button id="refresh" class="btn">Refresh</button>
+  </header>
+  <div class="container">
+    <div class="filters">
+      <div>
+        <label for="genre">Genre</label>
+        <select id="genre">
+          <option value="">All</option>
+          <option>Christian</option>
+          <option>Country</option>
+          <option>Pop</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div>
+        <label for="artist">Artist</label>
+        <input id="artist" placeholder="Type artist name" />
+      </div>
+      <div>
+        <label for="city">City</label>
+        <input id="city" placeholder="City or region" />
+      </div>
+      <div>
+        <label for="from">From date</label>
+        <input id="from" type="date" />
+      </div>
+      <div>
+        <label for="to">To date</label>
+        <input id="to" type="date" />
+      </div>
+      <div>
+        <label for="minDhi">Min DHI</label>
+        <input id="minDhi" type="number" min="0" max="100" step="5" placeholder="e.g. 70" />
+      </div>
+    </div>
+
+    <table id="tbl">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Artist</th>
+          <th>City</th>
+          <th>Venue</th>
+          <th>Sellout</th>
+          <th>DHI</th>
+          <th>Ticket</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <footer>
+      MVP — data via Bandsintown. Manual viral/floor price supported via API. Public link ready.
+    </footer>
+  </div>
+  <script>
+    async function load() {
+      const params = new URLSearchParams();
+      const genre = document.getElementById('genre').value.trim();
+      const artist = document.getElementById('artist').value.trim();
+      const city = document.getElementById('city').value.trim();
+      const from = document.getElementById('from').value;
+      const to = document.getElementById('to').value;
+      const minDhi = document.getElementById('minDhi').value;
+      if (genre) params.set('genre', genre);
+      if (artist) params.set('artist', artist);
+      if (city) params.set('city', city);
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+      if (minDhi) params.set('minDhi', minDhi);
+      const res = await fetch('/api/events?' + params.toString());
+      const data = await res.json();
+      const tbody = document.querySelector('#tbl tbody');
+      tbody.innerHTML = '';
+      for (const e of data) {
+        const tr = document.createElement('tr');
+        const viral = Number(e.viral_flag) === 1 ? '<span class="badge badge-viral">Viral</span>' : '';
+        tr.innerHTML = `
+          <td>${(e.date || '').slice(0, 10)}</td>
+          <td>${e.artist_name} ${viral}</td>
+          <td>${e.city || ''}</td>
+          <td>${e.venue || ''}</td>
+          <td>${e.sellout_status || ''}</td>
+          <td class="dhi">${e.dhi}</td>
+          <td>${e.ticket_url ? `<a href="${e.ticket_url}" target="_blank">Buy</a>` : ''}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+    async function refreshAll() {
+      try { await fetch('/api/sync', { method: 'POST' }); } catch(e) {}
+      await load();
+    }
+    document.getElementById('refresh').addEventListener('click', refreshAll);
+    document.querySelectorAll('.filters input, .filters select').forEach(el => el.addEventListener('change', load));
+    load();
+  </script>
+</body>
+</html>
